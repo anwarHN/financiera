@@ -26,6 +26,7 @@ import { listPersons } from "../services/personsService";
 import { listProjects } from "../services/projectsService";
 import {
   createTransactionWithDetails,
+  deactivateTransaction,
   getTransactionById,
   listUsedTransactionTags,
   listTransactionDetails,
@@ -95,6 +96,7 @@ const initialSimpleForm = {
   referenceNumber: "",
   paymentMode: "cash",
   registerCashIn: false,
+  linkedBalance: "",
   paymentMethodId: "",
   accountPaymentFormId: "",
   projectId: "",
@@ -878,6 +880,15 @@ function TransactionCreatePage({ moduleType, entryMode = "default", embedded = f
       setError(t(isManualReceivableMode ? "transactions.clientRequired" : "transactions.providerRequired"));
       return;
     }
+    // Expense plus a linked AP/AR for the expense's person; only on create.
+    const linkedBalance = moduleType === "expense" && !isEdit ? simpleForm.linkedBalance : "";
+    if (linkedBalance) {
+      const linkedPerson = persons.find((item) => item.id === Number(simpleForm.personId));
+      if (!linkedPerson || linkedPerson.type !== (linkedBalance === "payable" ? 2 : 1)) {
+        setError(t(linkedBalance === "payable" ? "transactions.providerRequired" : "transactions.clientRequired"));
+        return;
+      }
+    }
     const purchaseCash = moduleType === "purchase" && simpleForm.paymentMode === "cash";
     const needsPaymentMethod =
       (!isManualBalanceMode && (moduleType === "income" || moduleType === "expense" || purchaseCash)) || manualPayableCashIn;
@@ -980,6 +991,40 @@ function TransactionCreatePage({ moduleType, entryMode = "default", embedded = f
         });
       } else {
         saved = await createTransactionWithDetails({ transaction: transactionPayload, details: detailPayload ? [detailPayload] : [] });
+        if (linkedBalance) {
+          const isPayable = linkedBalance === "payable";
+          const linkedAmount = Math.abs(totalAmount);
+          const linkedTransaction = {
+            ...buildTransactionPayload({
+              isCredit: true,
+              personId: Number(simpleForm.personId),
+              description:
+                simpleForm.description ||
+                t(isPayable ? "transactions.manualPayableDescription" : "transactions.manualReceivableDescription"),
+              date: simpleForm.date,
+              totals: { net: linkedAmount, tax: 0, discount: 0, additionalCharges: 0, total: linkedAmount },
+              currencyId: simpleForm.currencyId,
+              number: "",
+              printNumber: "",
+              referenceNumber: simpleForm.referenceNumber,
+              paymentMethodId: null,
+              accountPaymentFormId: null,
+              projectId: simpleForm.projectId,
+              tags: [isPayable ? MANUAL_PAYABLE_TAG : MANUAL_RECEIVABLE_TAG]
+            }),
+            type: isPayable ? TRANSACTION_TYPES.purchase : TRANSACTION_TYPES.sale,
+            isAccountPayable: isPayable,
+            isAccountReceivable: !isPayable,
+            sourceTransactionId: saved.id
+          };
+          try {
+            await createTransactionWithDetails({ transaction: linkedTransaction, details: [] });
+          } catch (linkedError) {
+            // Do not leave the expense without the AP/AR the user asked for.
+            await deactivateTransaction(saved.id);
+            throw linkedError;
+          }
+        }
       }
       if (embedded) {
         onCreated?.(saved);
@@ -1495,8 +1540,8 @@ function TransactionCreatePage({ moduleType, entryMode = "default", embedded = f
                     getOptionLabel={(person) => person.name || ""}
                     onSelect={(person) => setSimpleForm((prev) => ({ ...prev, personId: String(person.id) }))}
                     placeholder={`-- ${isManualReceivableMode ? t("transactions.selectClient") : t("transactions.optionalPerson")} --`}
-                    required={isManualReceivableMode}
-                    hasError={isManualReceivableMode && simpleSubmitAttempted && !simpleForm.personId}
+                    required={isManualReceivableMode || Boolean(simpleForm.linkedBalance)}
+                    hasError={(isManualReceivableMode || Boolean(simpleForm.linkedBalance)) && simpleSubmitAttempted && !simpleForm.personId}
                     noResultsText={t("common.empty")}
                     selectedPillText={personOptions.find((person) => person.id === Number(simpleForm.personId))?.name || ""}
                     onClearSelection={() => {
@@ -1788,6 +1833,17 @@ function TransactionCreatePage({ moduleType, entryMode = "default", embedded = f
                     </select>
                   </label>
                 )}
+                {moduleType === "expense" && !isEdit ? (
+                  <label className="field-block form-span-2">
+                    <span>{t("transactions.linkedBalance")}</span>
+                    <select name="linkedBalance" value={simpleForm.linkedBalance} onChange={handleSimpleChange}>
+                      <option value="">{t("transactions.linkedBalanceNone")}</option>
+                      <option value="payable">{t("transactions.linkedBalancePayable")}</option>
+                      <option value="receivable">{t("transactions.linkedBalanceReceivable")}</option>
+                    </select>
+                    <small>{t("transactions.linkedBalanceHelp")}</small>
+                  </label>
+                ) : null}
                 {isManualPayableMode ? (
                   <div className="form-span-2">
                     <ToggleSwitch
