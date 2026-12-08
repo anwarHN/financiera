@@ -29,7 +29,7 @@
 
 ## Gasto con cuenta por pagar o cobrar vinculada
 - Al crear un gasto se puede elegir: solo el gasto, crear además una CxP o crear además una CxC.
-- El gasto siempre sale de caja/banco. La CxP (a proveedor) o CxC (a cliente) se crea por el total del gasto a la persona del gasto, con `sourceTransactionId` = id del gasto y las etiquetas `__manual_payable__` / `__manual_receivable__`.
+- El gasto siempre sale de caja/banco. La CxP (a proveedor) o CxC (a cliente) se crea por el total del gasto a la persona del gasto, con `sourceTransactionId` = id del gasto y las etiquetas `__manual_payable__` / `__manual_receivable__`. La CxP lleva además `__payable_cash_in__` con la misma forma de pago del gasto, de modo que la caja/banco neta en cero (patrón "pagado de su bolsa").
 - Si la CxP/CxC falla al guardarse, el gasto se desactiva. Anular el gasto después no anula la CxP/CxC vinculada: se anulan por separado.
 
 ## Flujo de caja

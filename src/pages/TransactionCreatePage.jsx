@@ -1007,10 +1007,11 @@ function TransactionCreatePage({ moduleType, entryMode = "default", embedded = f
               number: "",
               printNumber: "",
               referenceNumber: simpleForm.referenceNumber,
-              paymentMethodId: null,
-              accountPaymentFormId: null,
+              // The payable brings the cash into the same form the expense paid from, so it nets to zero.
+              paymentMethodId: isPayable ? simpleForm.paymentMethodId : null,
+              accountPaymentFormId: isPayable ? simpleForm.accountPaymentFormId : null,
               projectId: simpleForm.projectId,
-              tags: [isPayable ? MANUAL_PAYABLE_TAG : MANUAL_RECEIVABLE_TAG]
+              tags: isPayable ? [MANUAL_PAYABLE_TAG, PAYABLE_CASH_IN_TAG] : [MANUAL_RECEIVABLE_TAG]
             }),
             type: isPayable ? TRANSACTION_TYPES.purchase : TRANSACTION_TYPES.sale,
             isAccountPayable: isPayable,
